@@ -8,48 +8,55 @@ st.set_page_config(
     page_title="Fresh Veggie Store", page_icon="🥬", layout="centered"
 )
 
-# --- TARGETED MINT GREEN FORM CONTAINER CSS ---
+# --- TARGETED MINT GREEN & MOBILE-FRIENDLY LIGHT THEME CSS ---
 st.markdown(
     """
     <style>
-    /* Main app background stays clean white */
+    /* Force absolute light background and dark text across the entire app */
     .stApp {
-        background-color: #FFFFFF;
+        background-color: #FFFFFF !important;
+        color: #1B5E20 !important;
     }
     
     /* ONLY the order form container gets the rich mint/sage green background */
     [data-testid="stForm"] {
-        background-color: #E2ECE9;
+        background-color: #E2ECE9 !important;
         padding: 30px;
         border-radius: 16px;
         border: 2px solid #A5D6A7;
         box-shadow: 0 4px 12px rgba(46, 125, 50, 0.1);
     }
     
-    /* Headers styling */
-    h1, h2, h3 {
-        color: #1B5E20;
+    /* Force ALL headers, subheaders, markdown text, and labels to be dark forest green */
+    h1, h2, h3, h4, h5, h6, p, label, span, .stMarkdown {
+        color: #1B5E20 !important;
+    }
+    
+    /* Force text input boxes and dropdowns to be clean and readable */
+    input, textarea, select {
+        background-color: #FFFFFF !important;
+        color: #1B5E20 !important;
     }
     
     /* Success and Info boxes */
     .stAlert {
-        background-color: #C8E6C9;
-        color: #1B5E20;
+        background-color: #C8E6C9 !important;
+        color: #1B5E20 !important;
         border: 1px solid #81C784;
     }
     
     /* Primary buttons styling */
     div.stButton > button:first-child {
-        background-color: #2E7D32;
-        color: white;
+        background-color: #2E7D32 !important;
+        color: white !important;
         border-radius: 8px;
         font-weight: bold;
         border: none;
         padding: 0.5rem 1rem;
     }
     div.stButton > button:first-child:hover {
-        background-color: #1B5E20;
-        color: white;
+        background-color: #1B5E20 !important;
+        color: white !important;
     }
     </style>
     """,
@@ -59,6 +66,7 @@ st.markdown(
 # Initialize Google Sheets Connection
 conn = st.connection("gsheets", type=GSheetsConnection)
 SPREADSHEET_URL = "https://docs.google.com/spreadsheets/d/1ydyVzTd2OP8pcj9vnjhAe6CWCw-ZR8y-D3EcotkG1D0/edit"
+WORKSHEET_NAME = "Veggie_app_order"
 
 # Initialize session state for multi-step order flow
 if "step" not in st.session_state:
@@ -70,20 +78,21 @@ if "order_data" not in st.session_state:
 def save_order_to_gsheets(
     name, phone, address, delivery_location, order_details, total
 ):
+  # Matching exact column order in your Google Sheet
   new_order = pd.DataFrame([{
       "Timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
       "Name": name,
       "Phone": phone,
       "Address": address,
-      "Delivery Hub": delivery_location,
       "Order": order_details,
       "Total": f"₱{total:.2f}",
+      "Delivery Hub": delivery_location,
   }])
 
   try:
     # Read existing sheet data
     existing_data = conn.read(
-        spreadsheet=SPREADSHEET_URL, worksheet="Sheet1", usecols=list(range(7))
+        spreadsheet=SPREADSHEET_URL, worksheet=WORKSHEET_NAME, usecols=list(range(7))
     )
     existing_data = existing_data.dropna(how="all")
 
@@ -92,7 +101,7 @@ def save_order_to_gsheets(
 
     # Write back to Google Sheet
     conn.update(
-        spreadsheet=SPREADSHEET_URL, worksheet="Sheet1", data=updated_df
+        spreadsheet=SPREADSHEET_URL, worksheet=WORKSHEET_NAME, data=updated_df
     )
     return True
   except Exception as e:
@@ -247,14 +256,22 @@ elif st.session_state.step == "success":
     st.session_state.order_data = {}
     st.rerun()
 
-# Admin View to check live orders straight from Google Sheet
-st.markdown("---")
-if st.checkbox("Admin View (View All Confirmed Orders)"):
-  st.subheader("Confirmed Orders from Google Sheet")
-  try:
-    orders_df = conn.read(
-        spreadsheet=SPREADSHEET_URL, worksheet="Sheet1", usecols=list(range(7))
-    )
-    st.dataframe(orders_df.dropna(how="all"))
-  except Exception as e:
-    st.info("No orders found or connecting to Google Sheet...")
+# --- SECURE ADMIN SIDEBAR (HIDDEN FROM PUBLIC) ---
+with st.sidebar:
+  st.subheader("🔒 Admin Portal")
+  admin_pass = st.text_input("Admin Password", type="password")
+
+  # Change 'veggieadmin123' to whatever secure password you prefer
+  if admin_pass == "veggieadmin123":
+    st.success("Access Granted")
+    if st.checkbox("View Confirmed Orders"):
+      st.subheader("Live Google Sheet Orders")
+      try:
+        orders_df = conn.read(
+            spreadsheet=SPREADSHEET_URL, worksheet=WORKSHEET_NAME, usecols=list(range(7))
+        )
+        st.dataframe(orders_df.dropna(how="all"))
+      except Exception as e:
+        st.info("Connecting to Google Sheet...")
+  elif admin_pass != "":
+    st.error("Incorrect Password")
