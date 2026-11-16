@@ -1,7 +1,7 @@
 from datetime import datetime
 import pandas as pd
+import requests
 import streamlit as st
-from streamlit_gsheets import GSheetsConnection
 
 # Page configuration for mobile devices
 st.set_page_config(
@@ -63,10 +63,9 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# Initialize Google Sheets Connection
-conn = st.connection("gsheets", type=GSheetsConnection)
-SPREADSHEET_URL = "https://docs.google.com/spreadsheets/d/1ydyVzTd2OP8pcj9vnjhAe6CWCw-ZR8y-D3EcotkG1D0/edit"
-WORKSHEET_NAME = "Veggie_app_order"
+# Webhook and Google Sheet CSV URLs
+WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzhAt5cHfOqoeSRu9TTbndDHtALzsJXxALFwMFVGDzbQgXs8VrJyJ3J60hTU9TFAxg-Ag/exec"
+SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/1ydyVzTd2OP8pcj9vnjhAe6CWCw-ZR8y-D3EcotkG1D0/gviz/tq?tqx=out:csv&sheet=Veggie_app_order"
 
 # Initialize session state for multi-step order flow
 if "step" not in st.session_state:
@@ -78,34 +77,25 @@ if "order_data" not in st.session_state:
 def save_order_to_gsheets(
     name, phone, address, delivery_location, order_details, total
 ):
-  # Matching exact column order in your Google Sheet
-  new_order = pd.DataFrame([{
-      "Timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-      "Name": name,
-      "Phone": phone,
-      "Address": address,
-      "Order": order_details,
-      "Total": f"₱{total:.2f}",
-      "Delivery Hub": delivery_location,
-  }])
+  payload = {
+      "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+      "name": name,
+      "phone": phone,
+      "address": address,
+      "order": order_details,
+      "total": f"₱{total:.2f}",
+      "delivery_hub": delivery_location,
+  }
 
   try:
-    # Read existing sheet data
-    existing_data = conn.read(
-        spreadsheet=SPREADSHEET_URL, worksheet=WORKSHEET_NAME, usecols=list(range(7))
-    )
-    existing_data = existing_data.dropna(how="all")
-
-    # Append new order
-    updated_df = pd.concat([existing_data, new_order], ignore_index=True)
-
-    # Write back to Google Sheet
-    conn.update(
-        spreadsheet=SPREADSHEET_URL, worksheet=WORKSHEET_NAME, data=updated_df
-    )
-    return True
+    response = requests.post(WEBHOOK_URL, json=payload)
+    if response.status_code == 200:
+      return True
+    else:
+      st.error(f"Error saving to Google Sheet: {response.text}")
+      return False
   except Exception as e:
-    st.error(f"Error saving to Google Sheet: {e}")
+    st.error(f"Connection error: {e}")
     return False
 
 
@@ -261,17 +251,15 @@ with st.sidebar:
   st.subheader("🔒 Admin Portal")
   admin_pass = st.text_input("Admin Password", type="password")
 
-  # Change 'veggieadmin123' to whatever secure password you prefer
+  # Password set to 'veggieadmin123'
   if admin_pass == "veggieadmin123":
     st.success("Access Granted")
     if st.checkbox("View Confirmed Orders"):
       st.subheader("Live Google Sheet Orders")
       try:
-        orders_df = conn.read(
-            spreadsheet=SPREADSHEET_URL, worksheet=WORKSHEET_NAME, usecols=list(range(7))
-        )
+        orders_df = pd.read_csv(SHEET_CSV_URL)
         st.dataframe(orders_df.dropna(how="all"))
       except Exception as e:
-        st.info("Connecting to Google Sheet...")
+        st.info("Loading orders from Google Sheet...")
   elif admin_pass != "":
     st.error("Incorrect Password")
