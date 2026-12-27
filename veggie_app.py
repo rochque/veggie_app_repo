@@ -145,7 +145,7 @@ if st.session_state.step == "form":
         [
             "Monday - Musuan, Dologon, Maramag, Bukidnon",
             "Wednesday - Malaybalay City, Bukidnon",
-            "Friday - Valencia City",
+            "Friday - Valencia City, Bukidnon",
         ],
     )
 
